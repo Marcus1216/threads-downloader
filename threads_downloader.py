@@ -141,8 +141,27 @@ def download(url, dest):
     print()
 
 
+def resolve_share(link):
+    """Turn a /share/XXXX short link into the real post link."""
+    try:
+        req = urllib.request.Request(link.strip(), headers=HEADERS)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            parsed = parse_link(r.geturl())
+            if parsed and parsed[0] != "unknown":
+                return parsed
+            page = r.read().decode("utf-8", errors="replace")
+        m = re.search(r"threads\.(?:net|com)\\?/@([\w.]+)\\?/post\\?/([\w-]+)", page)
+        if m:
+            return m.group(1), m.group(2)
+    except Exception:
+        pass
+    return None
+
+
 def handle(link):
     parsed = parse_link(link)
+    if not parsed and re.search(r"threads\.(?:net|com)/share/", link):
+        parsed = resolve_share(link)
     if not parsed:
         print("  That doesn't look like a Threads post link.")
         return False

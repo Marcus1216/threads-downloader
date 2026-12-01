@@ -51,15 +51,18 @@ export default {
 
 async function findVideos(link) {
   if (!link) throw httpError("Paste a Threads post link.", 400);
+  link = link.trim();
   let m = link.match(POST_RE);
-  if (!m) throw httpError("That doesn't look like a Threads post link.", 400);
-  let [, user, code] = m;
+  const isShare = /threads\.(?:net|com)\/share\//i.test(link);
+  if (!m && !isShare) throw httpError("That doesn't look like a Threads post link.", 400);
+  let user = m && m[1];
+  let code = m && m[2];
 
-  // Short /t/CODE links: follow the redirect to learn the username.
+  // Short links (/share/XXXX or /t/CODE): follow them to the real post link.
   if (!user) {
-    const r = await fetch(link, { headers: { "User-Agent": UA }, redirect: "follow" });
-    const m2 = r.url.match(POST_RE);
-    if (m2 && m2[1]) [, user, code] = m2;
+    const real = await resolveShortLink(link);
+    if (real) [, user, code] = real;
+    if (!code) throw httpError("Couldn't open that share link. Try copying the link again.", 400);
   }
   user = user || "threads";
 
@@ -77,6 +80,23 @@ async function findVideos(link) {
     filename: `threads_${user}_${code}${urls.length > 1 ? "_" + (i + 1) : ""}.mp4`,
   }));
   return { user, code, count: videos.length, videos };
+}
+
+async function resolveShortLink(link) {
+  try {
+    const r = await fetch(link, { headers: { "User-Agent": UA, Accept: "text/html" }, redirect: "follow" });
+    const direct = r.url.match(POST_RE);
+    if (direct && direct[1]) return direct;
+    // Some short links redirect in the page itself: read the canonical post link.
+    const page = await r.text();
+    const tag = page.match(/<(?:link[^>]+rel="canonical"|meta[^>]+property="og:url")[^>]*>/i);
+    const href = tag && tag[0].match(/(?:href|content)="([^"]+)"/i);
+    const fromPage = href && href[1].match(POST_RE);
+    if (fromPage && fromPage[1]) return fromPage;
+    const any = page.match(/threads\.(?:net|com)\\?\/@([\w.]+)\\?\/post\\?\/([\w-]+)/i);
+    if (any) return any;
+  } catch (_) {}
+  return null;
 }
 
 async function getPage(path) {
