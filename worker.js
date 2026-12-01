@@ -32,7 +32,6 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
     try {
-      if (url.pathname === "/igdebug") return json(await igDebug(url.searchParams.get("code")));
       if (url.pathname === "/api") return json(await findVideos(url.searchParams.get("url")));
       if (url.pathname === "/video") {
         const info = await findVideos(url.searchParams.get("url"));
@@ -209,27 +208,6 @@ async function igFromEmbed(code) {
   } catch (_) {
     return { urls: [] };
   }
-}
-
-async function igDebug(code) {
-  const out = {};
-  const variables = JSON.stringify({ shortcode: code, fetch_tagged_user_count: null, hoisted_comment_id: null, hoisted_reply_id: null });
-  let r = await fetch("https://www.instagram.com/graphql/query", {
-    method: "POST",
-    headers: { "User-Agent": DESKTOP_UA, "Content-Type": "application/x-www-form-urlencoded", "X-IG-App-ID": "936619743392459",
-      "X-FB-Friendly-Name": "PolarisPostActionLoadPostQueryQuery", "X-ASBD-ID": "129477", Referer: `https://www.instagram.com/reel/${code}/`, Accept: "*/*" },
-    body: "variables=" + encodeURIComponent(variables) + "&doc_id=8845758582119845&server_timestamps=true",
-  });
-  let t = await r.text();
-  out.gql = { status: r.status, len: t.length, head: t.slice(0, 600) };
-  r = await fetch(`https://www.instagram.com/p/${code}/embed/captioned/`, { headers: { "User-Agent": DESKTOP_UA, Accept: "text/html" } });
-  t = await r.text();
-  const i = t.indexOf("video_url"); const j = t.indexOf("<video");
-  out.embed = { status: r.status, len: t.length, title: (t.match(/<title>[^<]*/) || [""])[0], videoUrlAt: i, videoUrlCtx: i > -1 ? t.slice(i - 40, i + 260) : "", videoTagAt: j, videoTagCtx: j > -1 ? t.slice(j, j + 300) : "", hasMp4: (t.match(/\.mp4/g) || []).length };
-  r = await fetch(`https://www.instagram.com/api/v1/media/${code}/info/`, { headers: { "User-Agent": DESKTOP_UA, "X-IG-App-ID": "936619743392459" } });
-  t = await r.text();
-  out.v1 = { status: r.status, head: t.slice(0, 200) };
-  return out;
 }
 
 function unescapeDeep(s) {
