@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Threads Saver</title>
+<meta name="theme-color" content="#0b0b0f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Threads Saver">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23111'/><path d='M50 26v38m0 0-15-15m15 15 15-15M30 74h40' stroke='%23fff' stroke-width='9' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #ffffff; --ink: #111114; --muted: #6b6b73;
+    --line: #e6e4df; --accent: #111114; --accent-ink: #fff;
+    --ok: #1f8a4c; --err: #c4352b; --soft: #efede8;
+    --radius: 18px;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b0b0f; --card: #16161c; --ink: #f3f3f5; --muted: #9a9aa5;
+      --line: #26262e; --accent: #f3f3f5; --accent-ink: #0b0b0f;
+      --ok: #4cc583; --err: #ff6b5e; --soft: #1e1e25;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body {
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    min-height: 100dvh;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 20px 18px 48px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 26px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; letter-spacing: -.01em; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 10px; background: var(--accent); color: var(--accent-ink);
+    display: grid; place-items: center;
+  }
+  .icon-btn {
+    border: 0; background: transparent; color: var(--muted); width: 40px; height: 40px;
+    border-radius: 12px; display: grid; place-items: center; cursor: pointer;
+  }
+  .icon-btn:active { background: var(--soft); }
+
+  h1 { font-size: 30px; line-height: 1.1; letter-spacing: -.025em; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+
+  .input-row { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 16px; }
+  .input-row input {
+    flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink);
+    font-size: 16px; padding: 12px 0;
+  }
+  .input-row input::placeholder { color: var(--muted); }
+  .chip {
+    border: 0; background: var(--soft); color: var(--ink); font-weight: 600; font-size: 14px;
+    padding: 10px 14px; border-radius: 12px; cursor: pointer; white-space: nowrap;
+  }
+  .chip:active { transform: scale(.97); }
+
+  .primary {
+    width: 100%; margin-top: 12px; border: 0; border-radius: 16px; padding: 16px;
+    background: var(--accent); color: var(--accent-ink); font-size: 17px; font-weight: 650;
+    display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer;
+    transition: transform .08s, opacity .2s;
+  }
+  .primary:active { transform: scale(.985); }
+  .primary[disabled] { opacity: .55; cursor: default; }
+  .spinner {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 2.5px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .msg { margin-top: 14px; padding: 12px 14px; border-radius: 14px; font-size: 14.5px; display: none; }
+  .msg.show { display: block; }
+  .msg.err { background: color-mix(in srgb, var(--err) 12%, transparent); color: var(--err); }
+  .msg.info { background: var(--soft); color: var(--ink); }
+
+  .results { margin-top: 22px; display: grid; gap: 16px; }
+  .result { overflow: hidden; animation: rise .25s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  .result video { display: block; width: 100%; max-height: 70vh; background: #000; }
+  .result .meta { padding: 14px 16px 4px; font-size: 14px; color: var(--muted); }
+  .result .meta b { color: var(--ink); font-weight: 600; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 16px 16px; }
+  .btn {
+    border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none;
+    border-radius: 14px; padding: 13px 10px; font-weight: 600; font-size: 15px; text-align: center;
+    display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;
+  }
+  .btn.fill { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn:active { transform: scale(.98); }
+  .btn.done { color: var(--ok); border-color: var(--ok); background: transparent; }
+
+  .section-title {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin: 34px 4px 10px; font-size: 13px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: .06em; color: var(--muted);
+  }
+  .link-btn { border: 0; background: none; color: var(--muted); font-size: 13px; cursor: pointer; text-decoration: underline; }
+  .history { list-style: none; margin: 0; padding: 0; }
+  .history li + li { border-top: 1px solid var(--line); }
+  .history button {
+    width: 100%; text-align: left; border: 0; background: none; color: var(--ink); padding: 13px 16px;
+    display: flex; justify-content: space-between; gap: 10px; cursor: pointer; font-size: 15px;
+  }
+  .history small { color: var(--muted); white-space: nowrap; }
+  .empty { padding: 16px; color: var(--muted); font-size: 14px; }
+
+  .steps { margin: 0; padding: 4px 16px 14px 34px; color: var(--muted); font-size: 14.5px; }
+  .steps li { margin: 6px 0; }
+  .steps b { color: var(--ink); }
+
+  /* settings sheet */
+  dialog {
+    border: 0; padding: 0; width: min(520px, 100vw); max-width: 100vw; margin: auto auto 0;
+    background: var(--card); color: var(--ink); border-radius: 22px 22px 0 0;
+  }
+  @media (min-width: 600px) { dialog { margin: auto; border-radius: 22px; } }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  .sheet { padding: 22px 20px calc(22px + env(safe-area-inset-bottom)); }
+  .sheet h2 { margin: 0 0 6px; font-size: 20px; }
+  .sheet p { margin: 0 0 14px; color: var(--muted); font-size: 14.5px; }
+  .field {
+    width: 100%; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+    border-radius: 12px; padding: 13px 14px; font-size: 16px;
+  }
+  .sheet .row { display: flex; gap: 10px; margin-top: 14px; }
+  .sheet .row .btn { flex: 1; }
+  footer { text-align: center; color: var(--muted); font-size: 12.5px; margin-top: 36px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+      </div>
+      Threads Saver
+    </div>
+    <button class="icon-btn" id="openSettings" aria-label="Settings">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <h1>Save any Threads video</h1>
+  <p class="sub">Paste a post link — get the video in full quality.</p>
+
+  <form id="form" autocomplete="off">
+    <div class="card input-row">
+      <input id="link" type="url" inputmode="url" placeholder="https://www.threads.com/@…/post/…" aria-label="Threads post link">
+      <button type="button" class="chip" id="pasteBtn">Paste</button>
+    </div>
+    <button class="primary" id="goBtn" type="submit">Get video</button>
+  </form>
+
+  <div class="msg" id="msg" role="status"></div>
+  <div class="results" id="results"></div>
+
+  <div class="section-title"><span>Recent</span><button class="link-btn" id="clearHistory">Clear</button></div>
+  <div class="card"><ul class="history" id="history"></ul></div>
+
+  <div class="section-title"><span>How to use</span></div>
+  <div class="card">
+    <ol class="steps">
+      <li>In Threads, tap <b>Share → Copy link</b> on a post.</li>
+      <li>Come back here and tap <b>Paste</b>, then <b>Get video</b>.</li>
+      <li>On iPhone, tap <b>Save to Photos</b> and choose <b>Save Video</b>.</li>
+      <li>Faster: use the iPhone Shortcut from the Threads share sheet.</li>
+    </ol>
+  </div>
+
+  <footer>For personal use. Respect creators — ask before reposting.</footer>
+</div>
+
+<dialog id="settings">
+  <form method="dialog" class="sheet" id="settingsForm">
+    <h2>Settings</h2>
+    <p>Your Cloudflare Worker address. It fetches the post for you, since browsers can't read Threads directly.</p>
+    <input class="field" id="apiField" type="url" inputmode="url" placeholder="https://threads-saver.you.workers.dev">
+    <div class="row">
+      <button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn fill" value="save" id="saveSettings">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+/* =================================================================
+   Put your Cloudflare Worker address here once, e.g.
+   const DEFAULT_API = "https://threads-saver.yourname.workers.dev";
+   (Or leave it empty and paste it in the app's Settings instead.)
+   ================================================================= */
+const DEFAULT_API = "";
+
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  };
+
+  const apiBase = () => (store.get("api", "") || DEFAULT_API || "").replace(/\/+$/, "");
+
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+                (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  /* ---------------- messages ---------------- */
+  function say(text, kind = "info") {
+    const m = $("msg");
+    m.className = "msg show " + kind;
+    m.textContent = text;
+  }
+  function hush() { $("msg").className = "msg"; }
+
+  /* ---------------- paste ---------------- */
+  $("pasteBtn").onclick = async () => {
+    try {
+      const t = (await navigator.clipboard.readText()).trim();
+      if (t) { $("link").value = t; run(); }
+    } catch { $("link").focus(); say("Tap and hold the box, then choose Paste."); }
+  };
+
+  /* ---------------- main flow ---------------- */
+  $("form").onsubmit = (e) => { e.preventDefault(); run(); };
+
+  async function run(linkArg) {
+    const link = (linkArg || $("link").value || "").trim();
+    if (!link) { say("Paste a Threads post link first.", "err"); return; }
+    if (!/threads\.(net|com)\//i.test(link)) { say("That doesn't look like a Threads link.", "err"); return; }
+    if (!apiBase()) { say("One-time setup: add your Worker address in Settings (gear icon).", "err"); openSettings(); return; }
+
+    $("link").value = link;
+    hush();
+    $("results").innerHTML = "";
+    const btn = $("goBtn");
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Finding video…';
+
+    try {
+      const r = await fetch(apiBase() + "/api?url=" + encodeURIComponent(link));
+      const data = await r.json().catch(() => ({ error: "The Worker didn't reply properly." }));
+      if (!r.ok || data.error) throw new Error(data.error || "Something went wrong.");
+      render(data);
+      addHistory(link, data);
+    } catch (err) {
+      say(err.message === "Failed to fetch" ? "Couldn't reach your Worker. Check the address in Settings." : err.message, "err");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Get video";
+    }
+  }
+
+  function render(data) {
+    const box = $("results");
+    box.innerHTML = "";
+    data.videos.forEach((v, i) => {
+      const dl = apiBase() + "/dl?u=" + encodeURIComponent(v.url) + "&name=" + encodeURIComponent(v.filename);
+      const card = document.createElement("div");
+      card.className = "card result";
+      card.innerHTML = `
+        <video controls playsinline preload="metadata" referrerpolicy="no-referrer"></video>
+        <div class="meta"><b>@${esc(data.user)}</b>${data.count > 1 ? ` · video ${i + 1} of ${data.count}` : ""}</div>
+        <div class="actions">
+          <button class="btn fill save">${isIOS ? "Save to Photos" : "Share"}</button>
+          <a class="btn" href="${dl}" download="${esc(v.filename)}">Download</a>
+        </div>`;
+      const vid = card.querySelector("video");
+      vid.src = v.url;
+      vid.onerror = () => { if (vid.src !== dl) vid.src = dl; };   // fall back to the Worker copy
+      const save = card.querySelector(".save");
+      if (!navigator.canShare) save.style.display = "none", card.querySelector(".actions").style.gridTemplateColumns = "1fr";
+      save.onclick = () => shareVideo(dl, v.filename, save);
+      box.appendChild(card);
+    });
+  }
+
+  // Fetch the file, then open the iOS share sheet so "Save Video" puts it in Photos.
+  const cache = new Map();
+  async function shareVideo(dl, name, btn) {
+    const label = btn.textContent;
+    try {
+      let file = cache.get(dl);
+      if (!file) {
+        btn.innerHTML = '<span class="spinner"></span> Preparing…';
+        const r = await fetch(dl);
+        if (!r.ok) throw new Error("Download failed (" + r.status + ").");
+        file = new File([await r.blob()], name, { type: "video/mp4" });
+        cache.set(dl, file);
+      }
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+          btn.textContent = "Saved ✓"; btn.className = "btn done save";
+          return;
+        } catch (e) {
+          // Safari may need a fresh tap after a slow download
+          if (e.name === "NotAllowedError") { btn.textContent = "Tap again to save"; return; }
+          if (e.name === "AbortError") { btn.textContent = label; return; }
+          throw e;
+        }
+      }
+      location.href = dl;
+      btn.textContent = label;
+    } catch (err) {
+      btn.textContent = label;
+      say(err.message, "err");
+    }
+  }
+
+  /* ---------------- history ---------------- */
+  function addHistory(link, data) {
+    const list = store.get("history", []).filter((h) => h.code !== data.code);
+    list.unshift({ link, user: data.user, code: data.code, t: Date.now() });
+    store.set("history", list.slice(0, 15));
+    drawHistory();
+  }
+  function drawHistory() {
+    const list = store.get("history", []);
+    const ul = $("history");
+    ul.innerHTML = list.length ? "" : '<li class="empty">Videos you fetch will show up here.</li>';
+    list.forEach((h) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<button><span>@${esc(h.user)} · ${esc(h.code)}</span><small>${ago(h.t)}</small></button>`;
+      li.firstChild.onclick = () => { scrollTo({ top: 0, behavior: "smooth" }); run(h.link); };
+      ul.appendChild(li);
+    });
+  }
+  $("clearHistory").onclick = () => { store.set("history", []); drawHistory(); };
+
+  /* ---------------- settings ---------------- */
+  function openSettings() { $("apiField").value = apiBase(); $("settings").showModal(); }
+  $("openSettings").onclick = openSettings;
+  $("settings").addEventListener("close", () => {
+    if ($("settings").returnValue === "save") {
+      let v = $("apiField").value.trim();
+      if (v && !/^https?:\/\//.test(v)) v = "https://" + v;
+      store.set("api", v);
+      say(v ? "Saved. You're ready to go." : "Worker address cleared.");
+    }
+  });
+
+  /* ---------------- utils ---------------- */
+  function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+  function ago(t) {
+    const s = (Date.now() - t) / 1000;
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.floor(s / 60) + "m ago";
+    if (s < 86400) return Math.floor(s / 3600) + "h ago";
+    return Math.floor(s / 86400) + "d ago";
+  }
+
+  /* ---------------- start ---------------- */
+  drawHistory();
+  const params = new URLSearchParams(location.search);
+  if (params.get("api")) { store.set("api", params.get("api")); }   // ?api=… sets it once
+  const incoming = params.get("url");
+  if (incoming) run(incoming);                                        // opened from the Shortcut
+  else if (!apiBase()) say("One-time setup: tap the gear icon and add your Worker address.");
+})();
+</script>
+</body>
+</html>
