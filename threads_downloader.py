@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Threads Video Downloader
-------------------------
-Download videos from public Threads posts.
+Threads & X Video Downloader
+----------------------------
+Download videos from public Threads and X (Twitter) posts.
 
 Usage:
     python3 threads_downloader.py                      # asks for links one by one
@@ -35,6 +35,10 @@ HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
     "Sec-Fetch-Mode": "navigate",
 }
+
+X_RE = re.compile(
+    r"(?:^|[/.])(?:x|twitter)\.com/(?:(?P<user>\w+)/status(?:es)?|i/(?:web/)?status)/(?P<id>\d+)", re.I
+)
 
 POST_RE = re.compile(
     r"threads\.(?:net|com)/(?:@(?P<user>[\w.]+)/post|t)/(?P<code>[\w-]+)", re.I
@@ -141,6 +145,62 @@ def download(url, dest):
     print()
 
 
+def x_videos(link):
+    """Videos from an X post, via X's public embed service."""
+    m = X_RE.search(link)
+    tid = m.group("id")
+    token = _x_token(int(tid))
+    url = f"https://cdn.syndication.twimg.com/tweet-result?id={tid}&token={token}&lang=en"
+    data = json.loads(fetch(url))
+    media = (data.get("mediaDetails") or []) + ((data.get("quoted_tweet") or {}).get("mediaDetails") or [])
+    urls = []
+    for item in media:
+        variants = [v for v in (item.get("video_info") or {}).get("variants", [])
+                    if v.get("content_type") == "video/mp4" and v.get("url")]
+        if variants:
+            urls.append(max(variants, key=lambda v: v.get("bitrate") or 0)["url"])
+    user = (data.get("user") or {}).get("screen_name") or m.group("user") or "x"
+    return user, tid, dedupe(urls)
+
+
+def _x_token(tid):
+    """Same token X's embed widget computes in JavaScript:
+    (id / 1e15 * pi).toString(36) with zeros and the dot removed."""
+    import math
+    value = tid / 1e15 * math.pi
+    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    integer = math.floor(value)
+    fraction = value - integer
+    delta = max(math.nextafter(0.0, 1.0), 0.5 * (math.nextafter(value, math.inf) - value))
+    frac_digits = []
+    if fraction >= delta:  # mirrors V8's DoubleToRadixCString
+        while True:
+            fraction *= 36
+            delta *= 36
+            d = int(fraction)
+            frac_digits.append(d)
+            fraction -= d
+            if fraction > 0.5 or (fraction == 0.5 and (d & 1)):
+                if fraction + delta > 1:
+                    while True:  # round up
+                        if not frac_digits:
+                            integer += 1
+                            break
+                        last = frac_digits.pop()
+                        if last + 1 < 36:
+                            frac_digits.append(last + 1)
+                            break
+                    break
+            if not fraction >= delta:
+                break
+    whole = ""
+    while integer:
+        integer, r = divmod(integer, 36)
+        whole = digits[r] + whole
+    text = (whole or "0") + ("." + "".join(digits[d] for d in frac_digits) if frac_digits else "")
+    return re.sub(r"(0+|\.)", "", text)
+
+
 def resolve_share(link):
     """Turn a /share/XXXX short link into the real post link."""
     try:
@@ -159,6 +219,18 @@ def resolve_share(link):
 
 
 def handle(link):
+    if X_RE.search(link):
+        try:
+            user, code, urls = x_videos(link)
+        except Exception as e:
+            print(f"  Couldn't read that X post ({e}).")
+            return False
+        print(f"  X post {code} by @{user}")
+        if not urls:
+            print("  No video found in this X post.")
+            return False
+        return save_all(urls, "x", user, code)
+
     parsed = parse_link(link)
     if not parsed and re.search(r"threads\.(?:net|com)/share/", link):
         parsed = resolve_share(link)
@@ -184,9 +256,13 @@ def handle(link):
               "  or Threads changed its page layout.")
         return False
 
+    return save_all(urls, "threads", user, code)
+
+
+def save_all(urls, prefix, user, code):
     for i, u in enumerate(urls, 1):
         suffix = f"_{i}" if len(urls) > 1 else ""
-        dest = SAVE_DIR / f"threads_{user}_{code}{suffix}.mp4"
+        dest = SAVE_DIR / f"{prefix}_{user}_{code}{suffix}.mp4"
         try:
             download(u, dest)
             print(f"  Saved: {dest}")
@@ -203,7 +279,7 @@ def main():
         for link in links:
             handle(link)
         return
-    print("Threads Video Downloader — paste a link and press Enter "
+    print("Threads & X Video Downloader — paste a link and press Enter "
           "(empty line to quit)\n")
     while True:
         try:

@@ -1,9 +1,9 @@
 /**
- * Threads Downloader — Cloudflare Worker (free plan is plenty)
+ * Threads & X Downloader — Cloudflare Worker (free plan is plenty)
  *
  * Endpoints
- *   GET /api?url=<threads post link>          -> JSON list of videos in the post
- *   GET /video?url=<threads post link>&i=1    -> the video file itself (for iPhone Shortcuts)
+ *   GET /api?url=<Threads or X post link>        -> JSON list of videos in the post
+ *   GET /video?url=<Threads or X post link>&i=1  -> the video file itself (for iPhone Shortcuts)
  *   GET /dl?u=<video cdn url>&name=<file.mp4> -> proxies a video file as a download
  *
  * Deploy: dash.cloudflare.com → Workers & Pages → Create → "Hello World" worker
@@ -15,9 +15,10 @@ const UA =
   "(KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
 
 const POST_RE = /threads\.(?:net|com)\/(?:@([\w.]+)\/post|t)\/([\w-]+)/i;
+const X_RE = /(?:^|[/.])(?:x|twitter)\.com\/(?:([\w]+)\/status(?:es)?|i\/(?:web\/)?status)\/(\d+)/i;
 
 // Only these hosts can be proxied, so the worker can't be abused as an open proxy.
-const ALLOWED_MEDIA = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/i;
+const ALLOWED_MEDIA = /(^|\.)(cdninstagram\.com|fbcdn\.net|video\.twimg\.com)$/i;
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -40,7 +41,7 @@ export default {
       if (url.pathname === "/dl") {
         return await proxyMedia(url.searchParams.get("u"), url.searchParams.get("name") || "threads.mp4");
       }
-      return json({ ok: true, usage: "/api?url=<threads link>" });
+      return json({ ok: true, usage: "/api?url=<Threads or X post link>" });
     } catch (err) {
       return json({ error: err.message || String(err) }, err.status || 400);
     }
@@ -50,11 +51,12 @@ export default {
 /* ------------------------------------------------------------------ core */
 
 async function findVideos(link) {
-  if (!link) throw httpError("Paste a Threads post link.", 400);
+  if (!link) throw httpError("Paste a Threads or X post link.", 400);
   link = link.trim();
+  if (X_RE.test(link)) return findXVideos(link);
   let m = link.match(POST_RE);
   const isShare = /threads\.(?:net|com)\/share\//i.test(link);
-  if (!m && !isShare) throw httpError("That doesn't look like a Threads post link.", 400);
+  if (!m && !isShare) throw httpError("That doesn't look like a Threads or X post link.", 400);
   let user = m && m[1];
   let code = m && m[2];
 
@@ -81,6 +83,48 @@ async function findVideos(link) {
   }));
   return { user, code, count: videos.length, videos };
 }
+
+/* ------------------------------------------------------------------ X */
+
+// Uses X's public embed service (what websites use to show embedded posts).
+async function findXVideos(link) {
+  const [, handle, id] = link.match(X_RE);
+  const token = ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, "");
+  const r = await fetch(
+    `https://cdn.syndication.twimg.com/tweet-result?id=${id}&token=${token}&lang=en`,
+    { headers: { "User-Agent": UA, Accept: "application/json" } }
+  );
+  if (r.status === 404) throw httpError("Post not found. It may be deleted or from a private account.", 404);
+  if (!r.ok) throw httpError(`X didn't answer (${r.status}). Try again in a moment.`, 502);
+  const data = await r.json().catch(() => ({}));
+  if (data.__typename === "TweetTombstone") {
+    throw httpError("X won't show this post publicly (private, age-restricted or removed).", 404);
+  }
+
+  const media = [
+    ...(data.mediaDetails || []),
+    ...((data.quoted_tweet && data.quoted_tweet.mediaDetails) || []),
+  ];
+  const urls = [];
+  for (const m of media) {
+    const variants = ((m.video_info && m.video_info.variants) || [])
+      .filter((v) => v.content_type === "video/mp4" && v.url);
+    if (!variants.length) continue;
+    variants.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0)); // best quality first
+    urls.push(variants[0].url);
+  }
+  const list = dedupe(urls);
+  if (!list.length) throw httpError("No video found in this X post.", 404);
+
+  const user = (data.user && data.user.screen_name) || handle || "x";
+  const videos = list.map((u, i) => ({
+    url: u,
+    filename: `x_${user}_${id}${list.length > 1 ? "_" + (i + 1) : ""}.mp4`,
+  }));
+  return { source: "x", user, code: id, count: videos.length, videos };
+}
+
+/* ------------------------------------------------------------------ Threads helpers */
 
 async function resolveShortLink(link) {
   try {
@@ -143,7 +187,7 @@ async function proxyMedia(target, filename) {
     throw httpError("Bad video link.", 400);
   }
   if (u.protocol !== "https:" || !ALLOWED_MEDIA.test(u.hostname)) {
-    throw httpError("Only Threads/Instagram video links can be downloaded.", 403);
+    throw httpError("Only Threads/X video links can be downloaded.", 403);
   }
   const r = await fetch(u.toString(), { headers: { "User-Agent": UA } });
   if (!r.ok) throw httpError(`Video server said ${r.status}. Try fetching the post again.`, 502);
