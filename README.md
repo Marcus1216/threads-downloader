@@ -1,6 +1,6 @@
-# Threads, X & Instagram Video Saver
+# Threads & X Video Saver
 
-Save videos from public Threads, X (Twitter) and Instagram posts — from a clean web app, or in one tap from the iPhone share sheet.
+Save videos from public Threads and X (Twitter) posts — from a clean web app, or in one tap from the iPhone share sheet.
 
 - **Web app** (`index.html`) — hosted free on GitHub Pages
 - **Worker** (`worker.js`) — tiny Cloudflare Worker that reads the Threads post (browsers can't read Threads directly)

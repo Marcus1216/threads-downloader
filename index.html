@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Video Saver — Threads, X & Instagram</title>
+<title>Threads & X Saver</title>
 <meta name="theme-color" content="#0b0b0f" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -152,12 +152,12 @@
     </button>
   </header>
 
-  <h1>Save Threads, X &amp; Instagram videos</h1>
+  <h1>Save Threads &amp; X videos</h1>
   <p class="sub">Paste a post link — get the video in full quality.</p>
 
   <form id="form" autocomplete="off">
     <div class="card input-row">
-      <input id="link" type="url" inputmode="url" placeholder="Paste a Threads, X or Instagram link" aria-label="Threads, X or Instagram link">
+      <input id="link" type="url" inputmode="url" placeholder="Paste a Threads or X link" aria-label="Threads or X post link">
       <button type="button" class="chip" id="pasteBtn">Paste</button>
     </div>
     <button class="primary" id="goBtn" type="submit">Get video</button>
@@ -172,10 +172,10 @@
   <div class="section-title"><span>How to use</span></div>
   <div class="card">
     <ol class="steps">
-      <li>In Threads, X or Instagram, tap <b>Share → Copy link</b> on a post.</li>
+      <li>In Threads or X, tap <b>Share → Copy link</b> on a post.</li>
       <li>Come back here and tap <b>Paste</b>, then <b>Get video</b>.</li>
       <li>On iPhone, tap <b>Save to Photos</b> and choose <b>Save Video</b>.</li>
-      <li>Faster: use the iPhone Shortcut from the app's share sheet.</li>
+      <li>Faster: use the iPhone Shortcut from the Threads or X share sheet.</li>
     </ol>
   </div>
 
@@ -185,7 +185,7 @@
 <dialog id="settings">
   <form method="dialog" class="sheet" id="settingsForm">
     <h2>Settings</h2>
-    <p>Your Cloudflare Worker address. It fetches the post for you, since browsers can't read these sites directly.</p>
+    <p>Your Cloudflare Worker address. It fetches the post for you, since browsers can't read Threads or X directly.</p>
     <input class="field" id="apiField" type="url" inputmode="url" placeholder="https://threads-saver.you.workers.dev">
     <div class="row">
       <button class="btn" value="cancel" formnovalidate>Cancel</button>
@@ -235,8 +235,8 @@ const DEFAULT_API = "https://threads-saver.mwongmanhei.workers.dev";
 
   async function run(linkArg) {
     const link = (linkArg || $("link").value || "").trim();
-    if (!link) { say("Paste a Threads, X or Instagram link first.", "err"); return; }
-    if (!/threads\.(net|com)\/|(^|[/.])(x|twitter)\.com\/|instagram\.com\//i.test(link)) { say("That doesn't look like a Threads, X or Instagram link.", "err"); return; }
+    if (!link) { say("Paste a Threads or X post link first.", "err"); return; }
+    if (!/threads\.(net|com)\/|(^|[/.])(x|twitter)\.com\//i.test(link)) { say("That doesn't look like a Threads or X link.", "err"); return; }
     if (!apiBase()) { say("One-time setup: add your Worker address in Settings (gear icon).", "err"); openSettings(); return; }
 
     $("link").value = link;

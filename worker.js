@@ -1,9 +1,9 @@
 /**
- * Threads, X & Instagram Downloader — Cloudflare Worker (free plan is plenty)
+ * Threads & X Downloader — Cloudflare Worker (free plan is plenty)
  *
  * Endpoints
- *   GET /api?url=<Threads, X or Instagram link>  -> JSON list of videos in the post
- *   GET /video?url=<Threads, X or Instagram link>&i=1 -> the video file itself (for iPhone Shortcuts)
+ *   GET /api?url=<Threads or X post link>        -> JSON list of videos in the post
+ *   GET /video?url=<Threads or X post link>&i=1  -> the video file itself (for iPhone Shortcuts)
  *   GET /dl?u=<video cdn url>&name=<file.mp4> -> proxies a video file as a download
  *
  * Deploy: dash.cloudflare.com → Workers & Pages → Create → "Hello World" worker
@@ -15,7 +15,6 @@ const UA =
   "(KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
 
 const POST_RE = /threads\.(?:net|com)\/(?:@([\w.]+)\/post|t)\/([\w-]+)/i;
-const IG_RE = /instagram\.com\/(?:[\w.]+\/)?(?:reels?|p|tv)\/([\w-]+)/i;
 const X_RE = /(?:^|[/.])(?:x|twitter)\.com\/(?:([\w]+)\/status(?:es)?|i\/(?:web\/)?status)\/(\d+)/i;
 
 // Only these hosts can be proxied, so the worker can't be abused as an open proxy.
@@ -42,7 +41,7 @@ export default {
       if (url.pathname === "/dl") {
         return await proxyMedia(url.searchParams.get("u"), url.searchParams.get("name") || "threads.mp4");
       }
-      return json({ ok: true, usage: "/api?url=<Threads, X or Instagram link>" });
+      return json({ ok: true, usage: "/api?url=<Threads or X post link>" });
     } catch (err) {
       return json({ error: err.message || String(err) }, err.status || 400);
     }
@@ -52,13 +51,12 @@ export default {
 /* ------------------------------------------------------------------ core */
 
 async function findVideos(link) {
-  if (!link) throw httpError("Paste a Threads, X or Instagram link.", 400);
+  if (!link) throw httpError("Paste a Threads or X post link.", 400);
   link = link.trim();
   if (X_RE.test(link)) return findXVideos(link);
-  if (IG_RE.test(link)) return findIgVideos(link);
   let m = link.match(POST_RE);
   const isShare = /threads\.(?:net|com)\/share\//i.test(link);
-  if (!m && !isShare) throw httpError("That doesn't look like a Threads, X or Instagram link.", 400);
+  if (!m && !isShare) throw httpError("That doesn't look like a Threads or X post link.", 400);
   let user = m && m[1];
   let code = m && m[2];
 
@@ -126,97 +124,6 @@ async function findXVideos(link) {
   return { source: "x", user, code: id, count: videos.length, videos };
 }
 
-/* ------------------------------------------------------------------ Instagram */
-
-const DESKTOP_UA =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 " +
-  "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-
-async function findIgVideos(link) {
-  const code = link.match(IG_RE)[1];
-  let found = await igFromGraphql(code);
-  if (!found.urls.length) found = await igFromEmbed(code);
-  if (!found.urls.length) {
-    throw httpError(
-      "No video found. The post may be private, a photo, or Instagram blocked the request — try again in a minute.",
-      404
-    );
-  }
-  const user = found.user || "instagram";
-  const videos = found.urls.map((u, i) => ({
-    url: u,
-    filename: `ig_${user}_${code}${found.urls.length > 1 ? "_" + (i + 1) : ""}.mp4`,
-  }));
-  return { source: "instagram", user, code, count: videos.length, videos };
-}
-
-// Instagram's own web API for a single post (works without login for public posts).
-async function igFromGraphql(code) {
-  try {
-    const variables = JSON.stringify({
-      shortcode: code,
-      fetch_tagged_user_count: null,
-      hoisted_comment_id: null,
-      hoisted_reply_id: null,
-    });
-    const r = await fetch("https://www.instagram.com/graphql/query", {
-      method: "POST",
-      headers: {
-        "User-Agent": DESKTOP_UA,
-        "Content-Type": "application/x-www-form-urlencoded",
-        "X-IG-App-ID": "936619743392459",
-        "X-FB-Friendly-Name": "PolarisPostActionLoadPostQueryQuery",
-        "X-ASBD-ID": "129477",
-        Referer: `https://www.instagram.com/reel/${code}/`,
-        Accept: "*/*",
-      },
-      body:
-        "variables=" + encodeURIComponent(variables) + "&doc_id=8845758582119845&server_timestamps=true",
-    });
-    if (!r.ok) return { urls: [] };
-    const data = await r.json().catch(() => ({}));
-    const media = (data.data && (data.data.xdt_shortcode_media || data.data.shortcode_media)) || null;
-    if (!media) return { urls: [] };
-    const urls = [];
-    const kids = (media.edge_sidecar_to_children && media.edge_sidecar_to_children.edges) || [];
-    if (kids.length) {
-      for (const k of kids) if (k.node && k.node.video_url) urls.push(k.node.video_url);
-    } else if (media.video_url) {
-      urls.push(media.video_url);
-    }
-    return { urls: dedupe(urls), user: media.owner && media.owner.username };
-  } catch (_) {
-    return { urls: [] };
-  }
-}
-
-// Fallback: the public embed page sometimes includes the video address.
-async function igFromEmbed(code) {
-  try {
-    const r = await fetch(`https://www.instagram.com/p/${code}/embed/captioned/`, {
-      headers: { "User-Agent": DESKTOP_UA, Accept: "text/html" },
-    });
-    if (!r.ok) return { urls: [] };
-    const page = await r.text();
-    const urls = [];
-    // video_url inside (possibly double-escaped) JSON
-    for (const m of page.matchAll(/video_url\\*"\s*:\s*\\*"(https?:[^"]+?)\\*"/g)) urls.push(unescapeDeep(m[1]));
-    // or a plain <video src="...">
-    for (const m of page.matchAll(/<video[^>]+src="([^"]+)"/g)) urls.push(unescapeDeep(m[1]));
-    const um = page.match(/"username\\*"\s*:\s*\\*"([\w.]+)/) || page.match(/class="UsernameText"[^>]*>([\w.]+)</);
-    return { urls: dedupe(urls.filter((u) => /^https:\/\//.test(u))), user: um && um[1] };
-  } catch (_) {
-    return { urls: [] };
-  }
-}
-
-function unescapeDeep(s) {
-  for (let i = 0; i < 3; i++) {
-    s = s.replace(/\\+\//g, "/").replace(/\\+u0026/g, "&").replace(/&amp;/g, "&");
-  }
-  return s;
-}
-
 /* ------------------------------------------------------------------ Threads helpers */
 
 async function resolveShortLink(link) {
@@ -280,7 +187,7 @@ async function proxyMedia(target, filename) {
     throw httpError("Bad video link.", 400);
   }
   if (u.protocol !== "https:" || !ALLOWED_MEDIA.test(u.hostname)) {
-    throw httpError("Only Threads, X or Instagram video links can be downloaded.", 403);
+    throw httpError("Only Threads/X video links can be downloaded.", 403);
   }
   const r = await fetch(u.toString(), { headers: { "User-Agent": UA } });
   if (!r.ok) throw httpError(`Video server said ${r.status}. Try fetching the post again.`, 502);
