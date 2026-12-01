@@ -14,7 +14,7 @@ Save videos from public Threads and X (Twitter) posts — from a clean web app, 
 1. Go to **dash.cloudflare.com** and sign up / log in.
 2. **Workers & Pages → Create → Create Worker** → name it `threads-saver` → **Deploy**.
 3. Click **Edit code**, delete everything, paste the contents of `worker.js`, click **Deploy**.
-4. Copy your Worker address, e.g. `https://threads-saver.mwongmanhei.workers.dev`.
+4. Copy your Worker address, e.g. `https://threads-saver.video-saver-hk.workers.dev`.
 
 Check: opening that address should show `{"ok":true,...}`.
 
@@ -37,7 +37,7 @@ Open the **Shortcuts** app → **+** to create a new shortcut. Tap the **ⓘ** (
 |---|--------|---------|
 | 1 | **Receive** *URLs, Text* **from Share Sheet** | If there's no input: **Get Clipboard** |
 | 2 | **URL Encode** | *Shortcut Input* |
-| 3 | **Text** | `https://threads-saver.mwongmanhei.workers.dev/video?url=` then insert *URL Encoded Text* |
+| 3 | **Text** | `https://threads-saver.video-saver-hk.workers.dev/video?url=` then insert *URL Encoded Text* |
 | 4 | **Get Contents of URL** | *Text* |
 | 5 | **Save to Photo Album** | *Contents of URL* → Recents |
 | 6 | **Show Notification** | `Saved to Photos ✓` |
