@@ -142,7 +142,7 @@ function cleanUrl(s) {
   try {
     s = JSON.parse(`"${s}"`);
   } catch {
-    s = s.replace(/\\\//g, "/").replace(/\\u0026/g, "&");
+    s = s.replace(/\\\//g, "/").replace(/\x5cu0026/g, "&");
   }
   return s.replace(/&amp;/g, "&");
 }
